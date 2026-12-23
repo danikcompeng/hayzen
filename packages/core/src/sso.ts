@@ -134,6 +134,34 @@ export function isPortalOriginReady(url: string, expectedOrigin: string): boolea
   }
 }
 
+/**
+ * The URL to open when a portal fetch hit SSO and is worth retrying on the target page itself,
+ * or null when it is not.
+ *
+ * Opening the target lets the browser run a SAML flow that an already-open entry page skipped
+ * (uAchieve's `/dashboard`). It cannot help when the manifest starts sign-in on another origin
+ * (TMU's CAS launch URL): that entry is the only way in, so a direct hit just starts a gateway
+ * session nobody finishes, and TMU's gateway then answers the next page with a 404 "Error Page"
+ * that hides the real answer, which is "sign in again".
+ */
+export function portalDirectRetryUrl(opts: {
+  readonly entryUrl: string;
+  readonly expectedOrigin: string;
+  readonly path: string;
+  readonly method?: "GET" | "POST" | undefined;
+  readonly clearOriginCookiesBeforeEntry?: boolean | undefined;
+}): string | null {
+  if ((opts.method ?? "GET") !== "GET" || opts.clearOriginCookiesBeforeEntry) return null;
+  const direct = `${opts.expectedOrigin}${opts.path.startsWith("/") ? opts.path : `/${opts.path}`}`;
+  if (opts.entryUrl === direct) return null;
+  try {
+    if (new URL(opts.entryUrl).origin !== new URL(opts.expectedOrigin).origin) return null;
+  } catch {
+    return null;
+  }
+  return direct;
+}
+
 /** True when a URL is Brightspace's `/d2l/login` entry page for the given university. */
 export function isBrightspaceLoginUrl(url: string, universityId: UniversityId): boolean {
   if (!url) return false;
