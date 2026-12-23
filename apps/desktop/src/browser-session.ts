@@ -1739,7 +1739,7 @@ export function createElectronBrightspaceBridge(
     // If an entry page (like uAchieve /dashboard) landed before triggering SAML and the subsequent GET
     // to `opts.path` (like /selfservice/audit/list.html) hit an SSO redirect, retry by navigating the
     // hidden window directly to `${expectedOrigin}${path}` so Chromium completes the real SAML flow.
-    const directTargetUrl = portalDirectRetryUrl(opts);
+    const directTargetUrl = portalDirectRetryUrl(universityId, opts);
     if (
       directTargetUrl &&
       (first.res.redirectedToSso || first.res.status === 401) &&

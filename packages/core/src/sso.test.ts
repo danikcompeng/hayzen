@@ -19,36 +19,43 @@ import {
 } from "./index.js";
 
 describe("portalDirectRetryUrl", () => {
-  const audit = {
-    entryUrl: "https://uachieve.example.edu/dashboard",
-    expectedOrigin: "https://uachieve.example.edu",
-    path: "/selfservice/audit/list.html",
+  const banner = {
+    entryUrl: "https://ssoman.carleton.ca/ssomanager/c/SSB",
+    expectedOrigin: "https://central.carleton.ca",
+    path: "/prod/bwskfshd.P_CrseSchdDetl",
   };
 
-  it("retries on the target page when the entry is on the same origin", () => {
-    expect(portalDirectRetryUrl(audit)).toBe(
-      "https://uachieve.example.edu/selfservice/audit/list.html",
+  it("retries on the target page when the entry is not the identity provider", () => {
+    expect(portalDirectRetryUrl("carleton", banner)).toBe(
+      "https://central.carleton.ca/prod/bwskfshd.P_CrseSchdDetl",
     );
-    expect(portalDirectRetryUrl({ ...audit, path: "selfservice/audit/list.html" })).toBe(
-      "https://uachieve.example.edu/selfservice/audit/list.html",
-    );
+    expect(
+      portalDirectRetryUrl("carleton", { ...banner, path: "prod/bwskfshd.P_CrseSchdDetl" }),
+    ).toBe("https://central.carleton.ca/prod/bwskfshd.P_CrseSchdDetl");
   });
 
   it("does not retry a POST, a cookie-clearing entry, or the entry page itself", () => {
-    expect(portalDirectRetryUrl({ ...audit, method: "POST" })).toBeNull();
-    expect(portalDirectRetryUrl({ ...audit, clearOriginCookiesBeforeEntry: true })).toBeNull();
-    expect(portalDirectRetryUrl({ ...audit, path: "/dashboard" })).toBeNull();
-    expect(portalDirectRetryUrl({ ...audit, entryUrl: "not a url" })).toBeNull();
+    expect(portalDirectRetryUrl("carleton", { ...banner, method: "POST" })).toBeNull();
+    expect(
+      portalDirectRetryUrl("carleton", { ...banner, clearOriginCookiesBeforeEntry: true }),
+    ).toBeNull();
+    expect(
+      portalDirectRetryUrl("carleton", {
+        ...banner,
+        entryUrl: "https://central.carleton.ca/prod/bwskfshd.P_CrseSchdDetl",
+      }),
+    ).toBeNull();
+    expect(portalDirectRetryUrl("carleton", { ...banner, entryUrl: "not a url" })).toBeNull();
   });
 
-  it("does not open a TMU page directly when CAS asked for sign-in", () => {
+  it("does not open a TMU page directly when CAS itself asked for sign-in", () => {
     const tmu = getUniversity("tmu");
     const sis = tmu.sis!;
     if (sis.driver !== "peoplesoft_cs") throw new Error("expected PeopleSoft");
     // Signed out of CAS, the launch URL stops at the login form. Opening My Class Schedule instead
     // would start a gateway session nobody finishes and come back as HTTP 404, not "sign in again".
     expect(
-      portalDirectRetryUrl({
+      portalDirectRetryUrl("tmu", {
         entryUrl: sisEntryUrl(tmu)!,
         expectedOrigin: sis.origin,
         path: `${sis.componentBase}${sis.classSchedule}`,

@@ -88,8 +88,7 @@ Verified live against uOttawa uoCampus (`www.uocampus.uottawa.ca/psc/csprpr9www/
   sign-in when Brightspace does not. Signed out of CAS, a direct request for a component leaves
   a gateway session waiting on SAML, and until that finishes the gateway answers every other
   component URL with HTTP 404 and an "Error Page" ("a session could not be created", checked
-  2026-12-23 with no account). A portal fetch is therefore never retried on the target page
-  when the entry URL is on another origin (`portalDirectRetryUrl`), so the row asks for sign-in.
+  2026-12-23 with no account). A portal fetch is therefore never retried on the target page when the entry URL is on the university's `ssoIdpHost` (`portalDirectRetryUrl`), so the row asks for sign-in.
 - **uOttawa Brightspace:** `/d2l/login` redirects straight to Entra (no SSO button needed), and every `classlist` route returns 403 for students, so the manifest sets no `instructorRoleIds`.
 
 ## Adding a New University or Platform Driver
