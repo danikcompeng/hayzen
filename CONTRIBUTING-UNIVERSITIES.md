@@ -52,7 +52,8 @@ For a PeopleSoft Campus Solutions school, copy the `uottawa` entry instead: `sis
 prefix you see in Student Center URLs) and component names. Set `failingGrades` / `zeroPointGrades`
 if your school has non-letter failing grades that count in the GPA, and `creditGrades` for designations
 that earn credit without counting in it. If opening the Student Center directly does not sign you in,
-set `sis.ssoEntryUrl` to the link your portal opens (see the `tmu` entry).
+set `sis.ssoEntryUrl` to the link your portal opens (see the `tmu` entry). If the semester after Fall is
+called Spring rather than Winter, set `semesters: ["Spring", "Summer", "Fall"]`.
 
 ### Canvas manifests
 

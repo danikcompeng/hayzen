@@ -863,6 +863,8 @@ function DueBody({
   readonly today: boolean;
 }) {
   const a = entry.assessment;
+  // Handed in where the LMS cannot see it, so a passed time is not "overdue" and nothing says it was not handed in.
+  const unseen = a.submissionTracked === false && a.state !== "missing";
   return (
     <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1">
@@ -876,9 +878,16 @@ function DueBody({
             {a.title}
           </Link>
           {today ? (
-            <span className="chip bg-bad-soft text-bad">
+            <span
+              className={cx(
+                "chip",
+                overdue && unseen ? "bg-surface-2 text-fg-muted" : "bg-bad-soft text-bad",
+              )}
+            >
               {overdue
-                ? "Overdue"
+                ? unseen
+                  ? "Past"
+                  : "Overdue"
                 : entry.atMin !== null && entry.atMin >= 17 * 60
                   ? "Due tonight"
                   : "Due today"}
@@ -890,7 +899,11 @@ function DueBody({
         <p className="nums mt-0.5 text-[0.75rem] text-fg-muted">
           {[
             a.weight !== null ? pct(a.weight) : null,
-            a.state === "missing" ? "Missing" : "Not submitted",
+            unseen
+              ? "Not tracked by your LMS"
+              : a.state === "missing"
+                ? "Missing"
+                : "Not submitted",
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -928,6 +941,7 @@ function DayTimeline({
   entries,
   nowMin,
   best,
+  noTimetable,
 }: {
   readonly label: string;
   readonly note: string;
@@ -935,6 +949,8 @@ function DayTimeline({
   /** Minutes of the day right now, when this is today. */
   readonly nowMin: number | null;
   readonly best: string | null;
+  /** True when no class times are known, so an empty day may still have classes. */
+  readonly noTimetable: boolean;
 }) {
   const rows: ReactNode[] = [];
   let nowShown = nowMin === null;
@@ -1018,7 +1034,9 @@ function DayTimeline({
         <span className="text-[0.75rem] text-fg-subtle">{note}</span>
       </h2>
       {entries.length === 0 ? (
-        <p className="text-[0.8125rem] text-fg-muted">No classes, exams or deadlines.</p>
+        <p className="text-[0.8125rem] text-fg-muted">
+          {noTimetable ? "Nothing due." : "No classes, exams or deadlines."}
+        </p>
       ) : (
         <ol>{rows}</ol>
       )}
@@ -1063,7 +1081,9 @@ export default function TodayPage() {
   );
   const next = useMemo(() => findNextClass(semester, now, tz), [semester, now, tz]);
   const best = useMemo(() => rankStudyRoi(semester, now, tz)[0], [semester, now, tz]);
+  const noTimetable = semester.meetings.length === 0;
   const lead = todayLead({
+    noTimetable,
     next,
     today: todayEntries,
     nowMin: local.minutesOfDay,
@@ -1123,6 +1143,7 @@ export default function TodayPage() {
           entries={todayEntries}
           nowMin={local.minutesOfDay}
           best={bestLabel}
+          noTimetable={noTimetable}
         />
         <DayTimeline
           label={formatDay(tomorrow, { weekday: "long" })}
@@ -1130,6 +1151,7 @@ export default function TodayPage() {
           entries={tomorrowEntries}
           nowMin={null}
           best={bestLabel}
+          noTimetable={noTimetable}
         />
         {overdue.length > 0 && (
           <Section title="Overdue" icon={<AlertTriangle size={13} />}>

@@ -120,6 +120,8 @@ export interface UniversityProfile {
   readonly zeroPointGrades?: ReadonlyArray<string>;
   /** Designations that earn credit but stay out of the GPA, beyond S, P and CR (TMU: PSD, CRT). */
   readonly creditGrades?: ReadonlyArray<string>;
+  /** Semesters the school runs, for naming the next one (default: Winter, Summer and Fall). */
+  readonly semesters?: ReadonlyArray<"Winter" | "Spring" | "Summer" | "Fall">;
   /** Shared SSO identity provider hostname (when one sign-in unlocks LMS + SIS + Audit). */
   readonly ssoIdpHost?: string;
   readonly lms?: BrightspaceDriverConfig | CanvasDriverConfig | MoodleDriverConfig;
@@ -309,6 +311,7 @@ const BUILTIN_UNIVERSITIES: Record<string, UniversityProfile> = Object.assign(
       portalUrl: "https://apps.uillinois.edu/selfservice/",
       gpaMaximum: 4,
       courseExample: "CS 225",
+      semesters: ["Spring", "Summer", "Fall"],
       // Canvas and the degree audit both sign in with Microsoft Entra, but the audit asks for MFA of its own.
       ssoIdpHost: "login.microsoftonline.com",
       // Illinois sets no campus-wide percentage scale (instructors choose), so these are the usual US cutoffs.

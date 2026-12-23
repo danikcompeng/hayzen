@@ -15,6 +15,8 @@ import {
   dueCalendarDate,
   dueSortKeyMs,
   getLocalParts,
+  getUniversity,
+  isPastWork,
 } from "@hayzen/core";
 import { useMemo, type CSSProperties, type ReactNode } from "react";
 import {
@@ -179,6 +181,7 @@ export function Timetable({
 }: GridProps & { readonly start: IsoDate; readonly onOpenCourse?: (courseId: CourseId) => void }) {
   const plan = useMemo(() => planDays(semester, start, 7), [semester, start]);
   const local = getLocalParts(now, tz);
+  const uni = getUniversity(semester.universityId);
   const blocks = plan.flatMap((d) => [
     ...d.meetings.map((m) => [m.startTime, m.endTime] as const),
     ...d.exams.filter((e) => !e.deferral?.timeTba).map((e) => [e.startTime, e.endTime] as const),
@@ -262,7 +265,7 @@ export function Timetable({
                         "block truncate rounded border-l-2 px-1.5 py-0.5 text-[0.68rem] leading-tight",
                         isDone(a)
                           ? "border-fg-subtle bg-surface-2 text-fg-subtle line-through"
-                          : u.missed || a.state === "missed"
+                          : isPastWork(u.status)
                             ? "border-line-strong bg-surface-2 text-fg-subtle opacity-70"
                             : u.status === "overdue" || u.status === "due_today"
                               ? "border-bad bg-bad-soft text-bad"
@@ -415,7 +418,9 @@ export function Timetable({
       </div>
       {semester.meetings.length === 0 && (
         <p className="border-t border-line px-4 py-3 text-[0.75rem] text-fg-subtle">
-          No class meetings yet. Your SIS timetable fills this grid after you connect and sync.
+          {uni.sis
+            ? "No class meetings yet. Your SIS timetable fills this grid after you connect and sync."
+            : `Hayzen can't read class times from ${uni.shortName} yet. Deadlines still show here.`}
         </p>
       )}
     </div>

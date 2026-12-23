@@ -3,8 +3,10 @@ import {
   examCourse,
   addCalendarDays,
   classifyUrgency,
+  isPastWork,
   computeWorkloadHeatmap,
   getLocalParts,
+  getUniversity,
   type WorkloadWeekBucket,
 } from "@hayzen/core";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -125,7 +127,7 @@ function Agenda({
                     key={a.id}
                     className={cx(
                       "group flex items-center gap-3 px-3.5 py-2",
-                      (isDone(a) || u.missed || a.state === "missed") && "opacity-55",
+                      (isDone(a) || isPastWork(u.status)) && "opacity-55",
                     )}
                   >
                     <span className="nums w-[4.4rem] flex-none text-[0.75rem] font-medium">
@@ -239,6 +241,8 @@ function ExamSchedule({ today }: { readonly today: IsoDate }) {
       ),
     [semester.exams],
   );
+  // Without a student system to read, no exam schedule can ever arrive.
+  if (exams.length === 0 && !getUniversity(semester.universityId).sis) return null;
   return (
     <Section
       title={

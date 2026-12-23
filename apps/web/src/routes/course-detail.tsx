@@ -12,6 +12,7 @@ import {
   brightspaceQuizzesListUrl,
   classifyMaterialCategory,
   classifyUrgency,
+  isPastWork,
   dueSortKeyMs,
   evaluateCourseGrades,
   getLocalParts,
@@ -21,6 +22,7 @@ import {
   MATERIAL_CATEGORY_ORDER,
   organizeCourseMaterials,
   universityLetterGrade,
+  type CourseGradesResult,
   type MaterialCategory,
   currentLetterGrade,
 } from "@hayzen/core";
@@ -75,6 +77,7 @@ import {
   submittedLabel,
 } from "~/lib/format";
 import { gradeBasis } from "~/lib/gradeBasis";
+import { assessmentCounts, outlineOnlyItems } from "~/lib/gradeCounts";
 import { openExternal } from "~/lib/external";
 import { findNextClass, minutesLabel } from "~/lib/schedule";
 import { errorMessage } from "~/rpc/client";
@@ -242,9 +245,12 @@ export function assessmentRestoreInput(a: Assessment) {
 // ── Row actions: everything a student does to one assessment ──────────────────
 function AssessmentActions({
   a,
+  lms,
   demo = false,
 }: {
   readonly a: Assessment;
+  /** The school's LMS by name, for "Open on Canvas". */
+  readonly lms: string;
   readonly demo?: boolean;
 }) {
   const { mutate } = useHayzen();
@@ -309,7 +315,7 @@ function AssessmentActions({
         </MenuItem>
         {!demo && a.url && (
           <MenuItem onClick={() => openExternal(a.url)}>
-            <ExternalLink /> Open on Brightspace
+            <ExternalLink /> Open on {lms}
           </MenuItem>
         )}
         {/* Brightspace reports hand-ins for tracked work, so only untracked work is marked by hand. */}
@@ -535,9 +541,8 @@ function AssessmentTable(props: {
   readonly title: string;
   readonly items: ReadonlyArray<Assessment>;
   readonly course: Course;
-  readonly effectiveWeights: Readonly<Record<string, number>>;
+  readonly grades: CourseGradesResult;
   readonly droppedIds: ReadonlySet<string>;
-  readonly categoryMode: boolean;
   readonly demo: boolean;
   readonly onError: (message: string) => void;
   /** Lets the student fold a long secondary list away behind its header. */
@@ -554,6 +559,7 @@ function AssessmentTable(props: {
   const categories = new Map((props.course.grading?.categories ?? []).map((c) => [c.id, c]));
   if (props.items.length === 0) return null;
   const open = !props.collapsible || (openOverride ?? props.defaultOpen ?? true);
+  const lms = lmsName(getUniversity(props.course.universityId));
 
   const update = async (
     a: Assessment,
@@ -584,7 +590,7 @@ function AssessmentTable(props: {
         <colgroup>
           <col />
           <col className="w-[9.25rem]" />
-          <col className={props.categoryMode ? "w-[4.5rem]" : "w-[5.5rem]"} />
+          <col className={props.grades.categoryMode ? "w-[4.5rem]" : "w-[5.5rem]"} />
           <col className="w-[6rem]" />
         </colgroup>
         <thead>
@@ -592,7 +598,7 @@ function AssessmentTable(props: {
             <th className="eyebrow px-4 py-2.5 font-semibold">Assessment</th>
             <th className="eyebrow px-2 py-2.5 font-semibold">Due</th>
             <th className="eyebrow px-2 py-2.5 text-right font-semibold">
-              {props.categoryMode ? "Counts" : "Weight"}
+              {props.grades.categoryMode ? "Counts" : "Weight"}
             </th>
             <th className="eyebrow py-2.5 pl-2 pr-4 text-right font-semibold">Score</th>
           </tr>
@@ -600,6 +606,7 @@ function AssessmentTable(props: {
         <tbody>
           {props.items.map((a) => {
             const cat = a.categoryId ? categories.get(a.categoryId) : undefined;
+            const counts = assessmentCounts(props.course, props.grades, a);
             const dropped = props.droppedIds.has(a.id);
             const urgency = classifyUrgency(a, now);
             const isMissed = a.state === "missed" || (a.score === null && urgency.missed);
@@ -618,7 +625,7 @@ function AssessmentTable(props: {
               >
                 <td className="min-w-0 py-2 pl-4 pr-2">
                   <div className="flex min-w-0 items-start gap-2">
-                    <AssessmentActions a={a} demo={props.demo} />
+                    <AssessmentActions a={a} lms={lms} demo={props.demo} />
                     {/* The title keeps at least 10rem; badges and the source wrap below it first. */}
                     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                       <button
@@ -677,12 +684,9 @@ function AssessmentTable(props: {
                   {a.due ? dueLabel(a.due, now, a.due.tz) : "No date yet"}
                 </td>
                 <td className="px-2 py-2 text-right">
-                  {props.categoryMode ? (
-                    <span
-                      className="nums text-fg-muted"
-                      title={cat ? `${cat.name}: ${cat.weight}% of the course` : undefined}
-                    >
-                      {cat ? pct(props.effectiveWeights[a.id] ?? 0) : "—"}
+                  {props.grades.categoryMode ? (
+                    <span className="nums text-fg-muted" title={counts?.rule}>
+                      {counts ? pct(counts.percent) : "—"}
                     </span>
                   ) : (
                     <NumberCell
@@ -1405,12 +1409,11 @@ function CourseDetail({ courseId }: { readonly courseId: string }) {
       : "all";
   const visible = activeKind === "all" ? items : items.filter((a) => a.kind === activeKind);
   const bySort = (a: Assessment, b: Assessment) => dueSortKeyMs(a.due) - dueSortKeyMs(b.due);
-  const isMissedNow = (a: Assessment) => classifyUrgency(a, now, tz).missed;
+  const isPastNow = (a: Assessment) => isPastWork(classifyUrgency(a, now, tz).status);
   const graded = visible.filter((a) => a.score !== null || a.state === "graded").sort(bySort);
   const upcoming = visible
     .filter(
-      (a) =>
-        a.score === null && (a.state === "upcoming" || a.state === "missing") && !isMissedNow(a),
+      (a) => a.score === null && (a.state === "upcoming" || a.state === "missing") && !isPastNow(a),
     )
     .sort(bySort);
   const submitted = visible.filter((a) => a.score === null && a.state === "submitted").sort(bySort);
@@ -1419,7 +1422,7 @@ function CourseDetail({ courseId }: { readonly courseId: string }) {
       (a) =>
         a.score === null &&
         (a.state === "missed" ||
-          ((a.state === "upcoming" || a.state === "missing") && isMissedNow(a))),
+          ((a.state === "upcoming" || a.state === "missing") && isPastNow(a))),
     )
     .sort(bySort);
   const excused = visible.filter((a) => a.score === null && a.state === "excused");
@@ -1456,12 +1459,12 @@ function CourseDetail({ courseId }: { readonly courseId: string }) {
     .filter((e) => examCourse(semester, e)?.id === course.id)
     .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
 
+  const outlineOnly = activeKind === "all" ? outlineOnlyItems(grades, items) : [];
   const isDemo = semester.origin === "demo";
   const tableProps = {
     course,
-    effectiveWeights: grades.effectiveWeights,
+    grades,
     droppedIds,
-    categoryMode: grades.categoryMode,
     demo: isDemo,
     onError: setError,
   };
@@ -1551,6 +1554,21 @@ function CourseDetail({ courseId }: { readonly courseId: string }) {
             />
           )}
           <AssessmentTable title="Coming up" items={upcoming} {...tableProps} />
+          {outlineOnly.length > 0 && (
+            <Section
+              title={`In the outline, not on ${lmsName(getUniversity(course.universityId))}`}
+              aside={<span className="nums">{outlineOnly.length}</span>}
+            >
+              <ul className="card divided text-[0.8125rem]">
+                {outlineOnly.map((i) => (
+                  <li key={i.title} className="flex items-center gap-3 px-4 py-2">
+                    <span className="min-w-0 flex-1 truncate font-medium">{i.title}</span>
+                    <span className="nums text-fg-muted">counts {pct(i.weight)}</span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
           <AssessmentTable title="Submitted, awaiting grade" items={submitted} {...tableProps} />
           <AssessmentTable
             title="Graded"
