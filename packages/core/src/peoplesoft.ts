@@ -391,7 +391,8 @@ function parseDays(raw: string): Weekday[] {
 const isPlaceholder = (s: string): boolean =>
   /^(?:tba|tbd|n\/?a|staff|to be announced|à déterminer|-)?$/i.test(s.trim());
 
-const COURSE_CODE_RE = /^([A-Z]{2,5})\s*(\d{4}[A-Z]?)\b/;
+/** Subject plus number: four digits at uOttawa ("ITI 1120"), three at TMU ("CPS 109"). */
+const COURSE_CODE_RE = /^([A-Z]{2,5})\s*(\d{3,4}[A-Z]?)\b/;
 
 function normalizeCourseCode(raw: string): string | null {
   const m = COURSE_CODE_RE.exec(raw.trim().toUpperCase());
@@ -464,7 +465,7 @@ export function parsePeopleSoftClassSchedule(
     const courseCode = normalizeCourseCode(header.text);
     if (!courseCode) continue;
     const title =
-      header.text.replace(/^[A-Z]{2,5}\s*\d{4}[A-Z]?\s*[-–—]\s*/i, "").trim() || courseCode;
+      header.text.replace(/^[A-Z]{2,5}\s*\d{3,4}[A-Z]?\s*[-–—]\s*/i, "").trim() || courseCode;
     const slice = html.slice(header.index, headers[i + 1]?.index ?? html.length);
     const rowsIn = (field: string): string[] => {
       const re = new RegExp(`\\bid\\s*=\\s*['"]${escapeRegExp(field)}\\$(\\d+)['"]`, "g");
@@ -549,7 +550,7 @@ export function parsePeopleSoftExamSchedule(
       page.text(`DERIVED_REGFRM1_SSR_MTG_SCHED_LONG$${r}`).replace(/^[A-Za-z]+\s+(?=\d)/, ""),
     );
     if (!courseCode || !date || !times) continue;
-    const section = /^\s*[A-Z]{2,5}\s*\d{4}[A-Z]?\s*-\s*([A-Z0-9]+)/i
+    const section = /^\s*[A-Z]{2,5}\s*\d{3,4}[A-Z]?\s*-\s*([A-Z0-9]+)/i
       .exec(className)?.[1]
       ?.slice(0, 24);
     const classNbr = /\((\d{3,6})\)/.exec(className)?.[1];

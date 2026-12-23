@@ -37,10 +37,11 @@ To connect later, or to sign in again:
 
    Your UIUC timetable, exams and official grades do not sync yet, because Student Self-Service runs Banner 9. Illinois has no campus-wide percentage scale, so projected letter grades use common cutoffs (A from 93%); check each course's syllabus.
 
-   At **Toronto Metropolitan University**, sign in with your TMU username on the university's CAS page. Hayzen syncs:
+   At **Toronto Metropolitan University**, one sign-in on the university's CAS page syncs:
    - **D2L Brightspace** — active courses, assignments, quizzes, live gradebook, announcements, and course content files
+   - **MyServiceHub** — weekly class timetable (rooms, instructors, class numbers), the official exam schedule once it is posted, official final grades & CGPA from your course history, and holds
 
-   Your MyServiceHub timetable, exams, official grades and Advisement Report do not sync yet. Letter grades and GPA use TMU's 4.33 scale.
+   Your Advisement Report does not sync yet. Letter grades and GPA use TMU's 4.33 scale.
 
 **How Hayzen keeps your course list honest and clean:**
 

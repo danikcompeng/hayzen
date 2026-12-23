@@ -18,7 +18,12 @@ import {
   rankPeopleSoftTerms,
 } from "./peoplesoft.js";
 import { getUniversity, isSisHomeUrl, registerUniversity, sisEntryUrl } from "./universities.js";
-import { isPlatformSignInCompleteUrl, isSsoBouncePath, isSsoLogoutUrl } from "./sso.js";
+import {
+  isPlatformSignInCompleteUrl,
+  isSsoBouncePath,
+  isSsoIdpUrl,
+  isSsoLogoutUrl,
+} from "./sso.js";
 
 // Synthetic fixtures shaped like uoCampus (PeopleSoft 9.2) server HTML: single-quoted attributes,
 // field ids `FIELD$row`, layout tables, `<br />\r` inside cells. No real student data.
@@ -595,6 +600,99 @@ describe("uOttawa manifest", () => {
     expect(sisEntryUrl(getUniversity("carleton"))).toBe(
       "https://ssoman.carleton.ca/ssomanager/c/SSB",
     );
+  });
+});
+
+describe("TMU manifest", () => {
+  const TMU = "https://sis.torontomu.ca/psc/csprd/EMPLOYEE/SA/c/";
+
+  it("enters MyServiceHub at the Student Center and treats the CAS SAML hop as sign-in", () => {
+    const tmu = getUniversity("tmu");
+    expect(sisEntryUrl(tmu)).toBe(`${TMU}SA_LEARNER_SERVICES.SSS_STUDENT_CENTER.GBL`);
+    expect(isSisHomeUrl(`${TMU}SA_LEARNER_SERVICES.SSR_SSENRL_LIST.GBL`, "tmu")).toBe(true);
+    expect(
+      isPlatformSignInCompleteUrl(
+        `${TMU}SA_LEARNER_SERVICES.SSS_STUDENT_CENTER.GBL`,
+        "tmu",
+        "banner_sis",
+      ),
+    ).toBe(true);
+    // The Fluid home page MyServiceHub opens in a pop-up is on the same component base.
+    expect(isSisHomeUrl(`${TMU}NUI_FRAMEWORK.PT_LANDINGPAGE.GBL`, "tmu")).toBe(true);
+    expect(isSisHomeUrl("https://sis.torontomu.ca/saml/sp", "tmu")).toBe(false);
+    expect(isSisHomeUrl("https://my.torontomu.ca/uPortal/f/myservicehub/", "tmu")).toBe(false);
+    expect(
+      isSsoIdpUrl("https://cas.torontomu.ca/idp/profile/SAML2/Callback?entityId=x", "tmu"),
+    ).toBe(true);
+    expect(isPlatformSignInCompleteUrl("https://cas.torontomu.ca/login", "tmu", "banner_sis")).toBe(
+      false,
+    );
+  });
+
+  it("reads three-digit course numbers and four-letter subjects from a MyServiceHub schedule", () => {
+    const html = form(
+      "SSR_SSENRL_LIST",
+      `${span("DERIVED_REGFRM1_SSR_STDNTKEY_DESCR$11$", "Winter 2027 | Undergraduate | Toronto Met U")}
+${course(
+  0,
+  "SYN 101 - Synthetic Fundamentals",
+  "Enrolled",
+  meetingRow(0, {
+    nbr: "3001",
+    sec: "011",
+    comp: "Lecture",
+    sched: "Tu 10:00AM - 12:00PM",
+    loc: "EXM01 Theatre",
+    instr: "Pat Example",
+    dates: "01/11/2027 - 04/23/2027",
+  }) +
+    meetingRow(1, {
+      nbr: "3002",
+      sec: "012",
+      comp: "Laboratory",
+      sched: "TBA",
+      loc: "TBA",
+      instr: "Staff",
+      dates: "01/11/2027 - 04/23/2027",
+    }),
+)}
+${course(
+  1,
+  "SYNT 801 - Principles of Examples",
+  "Enrolled",
+  meetingRow(2, {
+    nbr: "3003",
+    sec: "021",
+    comp: "Lecture",
+    sched: "MoTh 2:00PM - 3:00PM",
+    loc: "EXM 204",
+    instr: "Sam Sample",
+    dates: "01/11/2027 - 04/23/2027",
+  }),
+)}`,
+    );
+    const { term, courses } = parsePeopleSoftClassSchedule(
+      html,
+      (code) => `course_${code.replace(" ", "")}` as CourseId,
+    );
+    expect(term).toMatchObject({ label: "Winter 2027", code: "20271" });
+    expect(courses.map((c) => [c.courseCode, c.title])).toEqual([
+      ["SYN 101", "Synthetic Fundamentals"],
+      ["SYNT 801", "Principles of Examples"],
+    ]);
+    expect(
+      courses.flatMap((c) => c.meetings).map((m) => `${m.id} ${m.section} ${m.day} ${m.startTime}`),
+    ).toEqual([
+      "mtg_3001_Tue_1000 011 Tue 10:00",
+      "mtg_3003_Mon_1400 021 Mon 14:00",
+      "mtg_3003_Thu_1400 021 Thu 14:00",
+    ]);
+    expect(courses[0]!.meetings[0]).toMatchObject({
+      courseId: "course_SYN101",
+      location: "EXM01 Theatre",
+      startDate: "2027-01-11",
+      endDate: "2027-04-23",
+    });
   });
 });
 

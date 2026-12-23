@@ -296,24 +296,24 @@ describe("university grade scales", () => {
     expect(sim.unmappedGrades).toEqual([]);
   });
 
-  it("ships a Brightspace-only TMU manifest that passes the checks for a registered one", () => {
+  it("ships a TMU manifest that passes the checks for a registered one", () => {
     const tmu = getUniversity("tmu");
     expect(() => registerUniversity(tmu)).not.toThrow();
     expect(isBrightspaceHomeUrl("https://courses.torontomu.ca/d2l/home", "tmu")).toBe(true);
     expect(isBrightspaceHomeUrl("https://courses.torontomu.ca/d2l/login", "tmu")).toBe(false);
     expect(isBrightspaceHomeUrl("https://cas.torontomu.ca/d2l/home", "tmu")).toBe(false);
     expect(isSsoIdpUrl("https://cas.torontomu.ca/login", "tmu")).toBe(true);
-    expect(configuredProvidersForUniversity("tmu")).toEqual(["brightspace"]);
+    expect(configuredProvidersForUniversity("tmu")).toEqual(["brightspace", "banner_sis"]);
     expect(listUniversitySummaries().find((u) => u.id === "tmu")).toMatchObject({
-      drivers: ["brightspace_d2l"],
+      drivers: ["brightspace_d2l", "peoplesoft_cs"],
       gpaMaximum: 4.33,
       capabilities: {
         lms: true,
-        timetable: false,
-        exams: false,
-        officialGrades: false,
+        timetable: true,
+        exams: true,
+        officialGrades: true,
         degreeAudit: false,
-        singleSso: false,
+        singleSso: true,
       },
     });
   });

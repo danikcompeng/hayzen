@@ -347,7 +347,7 @@ const BUILTIN_UNIVERSITIES: Record<string, UniversityProfile> = Object.assign(
       portalUrl: "https://my.torontomu.ca/",
       gpaMaximum: 4.33,
       courseExample: "CPS 109",
-      // Brightspace and the my.torontomu.ca portal both sign in through TMU's CAS server.
+      // Brightspace and MyServiceHub both sign in through TMU's CAS server.
       ssoIdpHost: "cas.torontomu.ca",
       letterGrades: [
         ["A+", 90],
@@ -372,8 +372,19 @@ const BUILTIN_UNIVERSITIES: Record<string, UniversityProfile> = Object.assign(
         origin: "https://courses.torontomu.ca",
         // The site redirects straight to CAS, so there is no SSO button to click.
       },
-      // No `sis` or `audit`: MyServiceHub is PeopleSoft Campus Solutions behind the my.torontomu.ca
-      // portal, and its host and `/psc/<site>/` prefix have not been checked on a signed-in account.
+      // MyServiceHub: PeopleSoft Campus Solutions. A component URL signs in through CAS by itself,
+      // so sync never needs the my.torontomu.ca portal or its pop-up.
+      sis: {
+        driver: "peoplesoft_cs",
+        origin: "https://sis.torontomu.ca",
+        componentBase: "/psc/csprd/EMPLOYEE/SA/c/",
+        studentCenter: "SA_LEARNER_SERVICES.SSS_STUDENT_CENTER.GBL",
+        classSchedule: "SA_LEARNER_SERVICES.SSR_SSENRL_LIST.GBL",
+        examSchedule: "SA_LEARNER_SERVICES.SSR_SSENRL_EXAM_L.GBL",
+        courseHistory: "SA_LEARNER_SERVICES.SSS_MY_CRSEHIST.GBL",
+      },
+      // No `audit`: My Academic Requirements opens on a TMU page with a "View Advisement Report"
+      // button, a step the PeopleSoft audit sync does not take yet.
     },
   },
 );
