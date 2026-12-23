@@ -83,8 +83,9 @@ export interface PeopleSoftCsDriverConfig {
   /** My Course History: every graded course in one page, used for the transcript and CGPA. */
   readonly courseHistory: string;
   /**
-   * Page that starts single sign-on when a bare component URL does not (TMU's portal link carries
-   * `?Blackboard=true`). Must sit under `componentBase` on `origin`; defaults to the Student Center.
+   * URL that starts single sign-on when a bare component URL does not (TMU's PeopleSoft only
+   * accepts a CAS service ticket handed to its launch script). Must be on `origin` or on the
+   * university's `ssoIdpHost`; defaults to the Student Center.
    */
   readonly ssoEntryUrl?: string;
 }
@@ -386,10 +387,11 @@ const BUILTIN_UNIVERSITIES: Record<string, UniversityProfile> = Object.assign(
         classSchedule: "SA_LEARNER_SERVICES.SSR_SSENRL_LIST.GBL",
         examSchedule: "SA_LEARNER_SERVICES.SSR_SSENRL_EXAM_L.GBL",
         courseHistory: "SA_LEARNER_SERVICES.SSS_MY_CRSEHIST.GBL",
-        // The link the my.torontomu.ca portal opens. Without `Blackboard=true` the gateway and CAS
-        // accept the student, then PeopleSoft answers "Ryerson_Authentication: User not found".
+        // What the my.torontomu.ca portal opens. PeopleSoft signs a student in only from the CAS
+        // service ticket this launch script receives; any other URL gets through the gateway and
+        // CAS, then fails with "Ryerson_Authentication: User not found".
         ssoEntryUrl:
-          "https://sis.torontomu.ca/psc/csprd/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL?Blackboard=true",
+          "https://cas.torontomu.ca/login?service=https%3A%2F%2Fsis.torontomu.ca%2Fpsp%2Fcsprd%2FEMPLOYEE%2FSA%2Fs%2FWEBLIB_RYERSON.FUNCLIB_01.FieldFormula.IScript_LaunchPage",
       },
       // No `audit`: My Academic Requirements opens on a TMU page with a "View Advisement Report"
       // button, a step the PeopleSoft audit sync does not take yet.
@@ -471,12 +473,13 @@ export function registerUniversity(profile: UniversityProfile): void {
       if (profile.sis.ssoEntryUrl !== undefined) {
         assertHttpsUrl(profile.sis.ssoEntryUrl, "sis.ssoEntryUrl");
         const entry = new URL(profile.sis.ssoEntryUrl);
+        const onSis = entry.origin === profile.sis.origin;
+        const onIdp = Boolean(profile.ssoIdpHost) && entry.host === profile.ssoIdpHost;
         if (
-          entry.origin !== profile.sis.origin ||
-          !entry.pathname.startsWith(profile.sis.componentBase) ||
-          /(?:^|[?&])cmd=/i.test(entry.search)
+          (!onSis && !onIdp) ||
+          /log-?out|(?:^|[?&])cmd=/i.test(`${entry.pathname}${entry.search}`)
         )
-          throw new Error("sis.ssoEntryUrl must be a page under sis.componentBase on sis.origin");
+          throw new Error("sis.ssoEntryUrl must be a sign-in page on sis.origin or ssoIdpHost");
       }
     }
   }

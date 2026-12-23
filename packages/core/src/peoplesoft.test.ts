@@ -608,28 +608,39 @@ describe("TMU manifest", () => {
 
   it("enters MyServiceHub at the Student Center and treats the CAS SAML hop as sign-in", () => {
     const tmu = getUniversity("tmu");
-    // Sign-in starts at the portal's own link; a bare component URL is refused by PeopleSoft.
-    expect(sisEntryUrl(tmu)).toBe(`${TMU}NUI_FRAMEWORK.PT_LANDINGPAGE.GBL?Blackboard=true`);
-    expect(isSisHomeUrl(sisEntryUrl(tmu)!, "tmu")).toBe(true);
+    // Sign-in starts where the portal starts it: CAS, with the launch script as the service.
+    const launch =
+      "https://sis.torontomu.ca/psp/csprd/EMPLOYEE/SA/s/WEBLIB_RYERSON.FUNCLIB_01.FieldFormula.IScript_LaunchPage";
+    expect(sisEntryUrl(tmu)).toBe(
+      `https://cas.torontomu.ca/login?service=${encodeURIComponent(launch)}`,
+    );
+    expect(isSsoIdpUrl(sisEntryUrl(tmu)!, "tmu")).toBe(true);
+    // The launch script is a hop, the Fluid home page it redirects to is the landing.
+    expect(isSsoBouncePath(`${launch}?ticket=ST-1-x`)).toBe(true);
+    expect(isSisHomeUrl(`${launch}?ticket=ST-1-x`, "tmu")).toBe(false);
+    expect(isSisHomeUrl(`${TMU}NUI_FRAMEWORK.PT_LANDINGPAGE.GBL?Blackboard=true`, "tmu")).toBe(
+      true,
+    );
     expect(
       isSisHomeUrl(
-        `${TMU}SA_LEARNER_SERVICES.SSS_STUDENT_CENTER.GBL?cmd=login&errorCode=105`,
+        `${TMU}SA_LEARNER_SERVICES.SSS_STUDENT_CENTER.GBL?cmd=login&errorCode=999`,
         "tmu",
       ),
     ).toBe(false);
     const sis = tmu.sis!;
     if (sis.driver !== "peoplesoft_cs") throw new Error("expected PeopleSoft");
     for (const bad of [
-      "https://example.com/psc/csprd/EMPLOYEE/SA/c/X.GBL",
-      "https://sis.torontomu.ca/other/X.GBL",
+      "https://example.com/login?service=x",
+      "http://cas.torontomu.ca/login?service=x",
+      "https://cas.torontomu.ca/logout",
       `${TMU}X.GBL?cmd=logout`,
-      "http://sis.torontomu.ca/psc/csprd/EMPLOYEE/SA/c/X.GBL",
     ]) {
       expect(() =>
         registerUniversity({ ...tmu, id: "test-ps-entry", sis: { ...sis, ssoEntryUrl: bad } }),
       ).toThrow(/ssoEntryUrl/);
     }
     expect(getUniversity("test-ps-entry" as never).id).toBe("carleton");
+    expect(() => registerUniversity(tmu)).not.toThrow();
     expect(isSisHomeUrl(`${TMU}SA_LEARNER_SERVICES.SSR_SSENRL_LIST.GBL`, "tmu")).toBe(true);
     expect(
       isPlatformSignInCompleteUrl(
