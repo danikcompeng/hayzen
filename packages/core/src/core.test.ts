@@ -82,6 +82,8 @@ describe("Brightspace title cleaning", () => {
     expect(cleanAssessmentTitle("ECOR 1031 - Lab3_Designing a decoder_F26")).toBe(
       "Lab 3: Designing a decoder",
     );
+    expect(cleanAssessmentTitle("CPS 109 - Assignment 2")).toBe("Assignment 2");
+    expect(cleanAssessmentTitle("LAB 101 - Safety")).toBe("LAB 101 - Safety");
     expect(inferAssessmentKind("Midterm 1 (Brightspace Quiz)")).toBe("Exam");
     expect(inferAssessmentKind("Weekly Quiz 5")).toBe("Quiz");
   });
