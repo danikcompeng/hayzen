@@ -167,6 +167,26 @@ const UIUC_GRADE_POINTS: Readonly<Record<string, number>> = {
   F: 0,
 };
 
+/** TMU transcript legend, undergraduate scale: A+ is worth 4.33. */
+const TMU_GRADE_POINTS: Readonly<Record<string, number>> = {
+  "A+": 4.33,
+  A: 4,
+  "A-": 3.67,
+  "B+": 3.33,
+  B: 3,
+  "B-": 2.67,
+  "C+": 2.33,
+  C: 2,
+  "C-": 1.67,
+  "D+": 1.33,
+  D: 1,
+  "D-": 0.67,
+  F: 0,
+};
+
+/** Schools that round a final percentage to a whole number before converting it to a letter. */
+const ROUNDS_FINAL_PERCENT: ReadonlySet<string> = new Set(["uottawa", "tmu"]);
+
 const BUILTIN_UNIVERSITIES: Record<string, UniversityProfile> = Object.assign(
   Object.create(null) as Record<string, UniversityProfile>,
   {
@@ -317,6 +337,44 @@ const BUILTIN_UNIVERSITIES: Record<string, UniversityProfile> = Object.assign(
         createPath: "/uachieve_uiuc/audit/create.html",
       },
     },
+    tmu: {
+      id: "tmu",
+      name: "Toronto Metropolitan University",
+      shortName: "TMU",
+      domain: "torontomu.ca",
+      brightspaceOrigin: "https://courses.torontomu.ca",
+      portalName: "MyServiceHub",
+      portalUrl: "https://my.torontomu.ca/",
+      gpaMaximum: 4.33,
+      courseExample: "CPS 109",
+      // Brightspace and the my.torontomu.ca portal both sign in through TMU's CAS server.
+      ssoIdpHost: "cas.torontomu.ca",
+      letterGrades: [
+        ["A+", 90],
+        ["A", 85],
+        ["A-", 80],
+        ["B+", 77],
+        ["B", 73],
+        ["B-", 70],
+        ["C+", 67],
+        ["C", 63],
+        ["C-", 60],
+        ["D+", 57],
+        ["D", 53],
+        ["D-", 50],
+      ],
+      gradePoints: TMU_GRADE_POINTS,
+      // F-S (failed, supplemental exam pending) and FNA (failed for non-attendance) count as 0 in the GPA.
+      failingGrades: ["F", "F-S", "FNA"],
+      zeroPointGrades: ["F-S", "FNA"],
+      lms: {
+        driver: "brightspace_d2l",
+        origin: "https://courses.torontomu.ca",
+        // The site redirects straight to CAS, so there is no SSO button to click.
+      },
+      // No `sis` or `audit`: MyServiceHub is PeopleSoft Campus Solutions behind the my.torontomu.ca
+      // portal, and its host and `/psc/<site>/` prefix have not been checked on a signed-in account.
+    },
   },
 );
 
@@ -455,7 +513,7 @@ export function universityLetterGrade(
 ): string {
   if (percent === null || !Number.isFinite(percent)) return "—";
   const uni = getUniversity(universityId);
-  const value = finalRounding && uni.id === "uottawa" ? Math.round(percent) : percent;
+  const value = finalRounding && ROUNDS_FINAL_PERCENT.has(uni.id) ? Math.round(percent) : percent;
   const match = uni.letterGrades.find(([, min]) => value >= min);
   return match ? match[0] : "F";
 }
