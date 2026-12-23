@@ -82,6 +82,11 @@ export interface PeopleSoftCsDriverConfig {
   readonly examSchedule?: string;
   /** My Course History: every graded course in one page, used for the transcript and CGPA. */
   readonly courseHistory: string;
+  /**
+   * Page that starts single sign-on when a bare component URL does not (TMU's portal link carries
+   * `?Blackboard=true`). Must sit under `componentBase` on `origin`; defaults to the Student Center.
+   */
+  readonly ssoEntryUrl?: string;
 }
 
 /** PeopleSoft Academic Advisement ("My Academic Requirements") as the degree audit. */
@@ -372,8 +377,7 @@ const BUILTIN_UNIVERSITIES: Record<string, UniversityProfile> = Object.assign(
         origin: "https://courses.torontomu.ca",
         // The site redirects straight to CAS, so there is no SSO button to click.
       },
-      // MyServiceHub: PeopleSoft Campus Solutions. A component URL signs in through CAS by itself,
-      // so sync never needs the my.torontomu.ca portal or its pop-up.
+      // MyServiceHub: PeopleSoft Campus Solutions behind an F5 gateway that signs in through CAS.
       sis: {
         driver: "peoplesoft_cs",
         origin: "https://sis.torontomu.ca",
@@ -382,6 +386,10 @@ const BUILTIN_UNIVERSITIES: Record<string, UniversityProfile> = Object.assign(
         classSchedule: "SA_LEARNER_SERVICES.SSR_SSENRL_LIST.GBL",
         examSchedule: "SA_LEARNER_SERVICES.SSR_SSENRL_EXAM_L.GBL",
         courseHistory: "SA_LEARNER_SERVICES.SSS_MY_CRSEHIST.GBL",
+        // The link the my.torontomu.ca portal opens. Without `Blackboard=true` the gateway and CAS
+        // accept the student, then PeopleSoft answers "Ryerson_Authentication: User not found".
+        ssoEntryUrl:
+          "https://sis.torontomu.ca/psc/csprd/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL?Blackboard=true",
       },
       // No `audit`: My Academic Requirements opens on a TMU page with a "View Advisement Report"
       // button, a step the PeopleSoft audit sync does not take yet.
@@ -460,6 +468,16 @@ export function registerUniversity(profile: UniversityProfile): void {
       if (profile.sis.examSchedule !== undefined)
         assertComponentName(profile.sis.examSchedule, "sis.examSchedule");
       assertComponentName(profile.sis.courseHistory, "sis.courseHistory");
+      if (profile.sis.ssoEntryUrl !== undefined) {
+        assertHttpsUrl(profile.sis.ssoEntryUrl, "sis.ssoEntryUrl");
+        const entry = new URL(profile.sis.ssoEntryUrl);
+        if (
+          entry.origin !== profile.sis.origin ||
+          !entry.pathname.startsWith(profile.sis.componentBase) ||
+          /(?:^|[?&])cmd=/i.test(entry.search)
+        )
+          throw new Error("sis.ssoEntryUrl must be a page under sis.componentBase on sis.origin");
+      }
     }
   }
   if (profile.audit) {
@@ -587,7 +605,7 @@ export function sisEntryUrl(uni: UniversityProfile): string | null {
   if (!uni.sis) return null;
   return uni.sis.driver === "ellucian_banner_ssb"
     ? uni.sis.ssoEntryUrl
-    : `${uni.sis.origin}${uni.sis.componentBase}${uni.sis.studentCenter}`;
+    : (uni.sis.ssoEntryUrl ?? `${uni.sis.origin}${uni.sis.componentBase}${uni.sis.studentCenter}`);
 }
 
 /** Page that opens the student's degree audit (uAchieve audit list or front page, or PeopleSoft My Academic Requirements). */
