@@ -616,10 +616,12 @@ export function parsePeopleSoftExamSchedule(
 export interface PeopleSoftGradingRules {
   /** Letter grade → grade points (the university profile's `gradePoints`). */
   readonly gradePoints: Readonly<Record<string, number>>;
-  /** Grades that earn no credit. Grades outside `gradePoints` and `zeroPointGrades` that are not here earn credit only if they look like a pass (S, P, CR). */
+  /** Grades that earn no credit. Grades outside `gradePoints` and `zeroPointGrades` that are not here earn credit only if they look like a pass (S, P, CR) or are in `creditGrades`. */
   readonly failingGrades: ReadonlyArray<string>;
   /** Non-letter failures that still count in the GPA at 0 points (uOttawa: EIN, ABS). */
   readonly zeroPointGrades: ReadonlyArray<string>;
+  /** The school's own credit-without-GPA designations (TMU: PSD, CRT). */
+  readonly creditGrades?: ReadonlyArray<string>;
 }
 
 const PASS_NO_GPA = /^(?:S|P|CR|SAT|PASS)$/i;
@@ -636,6 +638,7 @@ export function parsePeopleSoftCourseHistory(
   const page = psPage(html);
   const failing = new Set(rules.failingGrades.map((g) => g.toUpperCase()));
   const zero = new Set(rules.zeroPointGrades.map((g) => g.toUpperCase()));
+  const credit = new Set((rules.creditGrades ?? []).map((g) => g.toUpperCase()));
   const out: TranscriptCourse[] = [];
 
   for (const id of page.idsMatching(/^CRSE_NAME\$\d+$/)) {
@@ -668,6 +671,7 @@ export function parsePeopleSoftCourseHistory(
         gpaHours = credits;
       } else if (
         /transfer|transf/i.test(status) ||
+        credit.has(grade) ||
         (PASS_NO_GPA.test(grade) && !failing.has(grade))
       ) {
         earnedCredits = credits;

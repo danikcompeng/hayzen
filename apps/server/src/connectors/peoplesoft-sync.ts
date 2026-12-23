@@ -290,6 +290,7 @@ export async function syncPeopleSoftSis(
       gradePoints: uni.gradePoints,
       failingGrades: uni.failingGrades ?? ["F"],
       zeroPointGrades: uni.zeroPointGrades ?? [],
+      creditGrades: uni.creditGrades ?? [],
     });
     let profile: StudentProfile | undefined;
     if (transcript.length > 0) {

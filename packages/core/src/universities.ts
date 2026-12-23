@@ -118,6 +118,8 @@ export interface UniversityProfile {
   readonly failingGrades?: ReadonlyArray<string>;
   /** Non-letter failing grades that still count in the GPA at 0 points (uOttawa: EIN, ABS). */
   readonly zeroPointGrades?: ReadonlyArray<string>;
+  /** Designations that earn credit but stay out of the GPA, beyond S, P and CR (TMU: PSD, CRT). */
+  readonly creditGrades?: ReadonlyArray<string>;
   /** Shared SSO identity provider hostname (when one sign-in unlocks LMS + SIS + Audit). */
   readonly ssoIdpHost?: string;
   readonly lms?: BrightspaceDriverConfig | CanvasDriverConfig | MoodleDriverConfig;
@@ -373,6 +375,8 @@ const BUILTIN_UNIVERSITIES: Record<string, UniversityProfile> = Object.assign(
       // F-S (failed, supplemental exam pending) and FNA (failed for non-attendance) count as 0 in the GPA.
       failingGrades: ["F", "F-S", "FNA"],
       zeroPointGrades: ["F-S", "FNA"],
+      // Passed, challenge, transfer, aegrotat, and the two "credit" designations.
+      creditGrades: ["PSD", "CHG", "CRT", "AEG", "CRD", "CRV"],
       lms: {
         driver: "brightspace_d2l",
         origin: "https://courses.torontomu.ca",

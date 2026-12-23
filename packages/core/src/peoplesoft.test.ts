@@ -460,6 +460,27 @@ describe("PeopleSoft course history", () => {
       earnedCredits: 3,
     });
   });
+
+  it("gives credit for TMU's pass, transfer and challenge designations but not its failures", () => {
+    const tmu = getUniversity("tmu");
+    const grades = ["A+", "PSD", "CHG", "CRT", "AEG", "CRD", "CRV", "FLD", "NCR", "INC", "F-S"];
+    const html = form(
+      "SSS_MY_CRSEHIST",
+      grades
+        .map((g, i) => historyRow(i, `SYN ${101 + i}`, "EXAMPLE", "Fall 2026", g, "1.00", "Taken"))
+        .join(""),
+    );
+    const rows = parsePeopleSoftCourseHistory(html, {
+      gradePoints: tmu.gradePoints,
+      failingGrades: tmu.failingGrades ?? [],
+      zeroPointGrades: tmu.zeroPointGrades ?? [],
+      creditGrades: tmu.creditGrades ?? [],
+    });
+    expect(rows.filter((r) => r.earnedCredits === 1).map((r) => r.finalGrade)).toEqual(
+      grades.slice(0, 7),
+    );
+    expect(rows.filter((r) => r.gpaHours > 0).map((r) => r.finalGrade)).toEqual(["A+", "F-S"]);
+  });
 });
 
 describe("PeopleSoft Student Center holds", () => {
