@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Connection } from "@hayzen/contracts";
 import {
+  auditEntryUrl,
   classifySsoPageState,
   configuredProvidersForUniversity,
   finalizeInterruptedConnection,
@@ -16,6 +17,7 @@ import {
   portalDirectRetryUrl,
   sisEntryUrl,
   transitionConnection,
+  UNIVERSITIES,
 } from "./index.js";
 
 describe("portalDirectRetryUrl", () => {
@@ -46,6 +48,22 @@ describe("portalDirectRetryUrl", () => {
       }),
     ).toBeNull();
     expect(portalDirectRetryUrl("carleton", { ...banner, entryUrl: "not a url" })).toBeNull();
+  });
+
+  it("keeps the direct retry for every built-in university except TMU", () => {
+    const skipped: string[] = [];
+    for (const uni of Object.values(UNIVERSITIES)) {
+      const entries = [sisEntryUrl(uni), auditEntryUrl(uni)].filter((u): u is string => u !== null);
+      for (const entryUrl of entries) {
+        const retry = portalDirectRetryUrl(uni.id, {
+          entryUrl,
+          expectedOrigin: new URL(entryUrl).origin,
+          path: "/a-page-that-is-not-the-entry",
+        });
+        if (retry === null) skipped.push(uni.id);
+      }
+    }
+    expect(skipped).toEqual(["tmu"]);
   });
 
   it("does not open a TMU page directly when CAS itself asked for sign-in", () => {
