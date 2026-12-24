@@ -3,7 +3,13 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { selectToday, selectCurrentTermCourses } from "@hayzen/core";
 import { createDemoSemester } from "@hayzen/core/demo";
-import type { AssessmentId, CourseId, CourseMaterial, MaterialId } from "@hayzen/contracts";
+import type {
+  AssessmentId,
+  CourseId,
+  CourseMaterial,
+  MaterialId,
+  SourceId,
+} from "@hayzen/contracts";
 import { cleanupTempDirs, makeTempDir } from "../test-support.js";
 import { SqliteEngine } from "./sqlite-engine.js";
 import { createSqliteSemesterStore } from "../store/sqlite-store.js";
@@ -216,6 +222,92 @@ describe("term archive", () => {
       expect(engine.listArchivedTerms()).toHaveLength(1);
     } finally {
       engine.close();
+    }
+  });
+  it("holds a SIS term that has not started, keeps the live term syncing, and switches a week before class", () => {
+    const engine = new SqliteEngine(makeTempDir());
+    try {
+      engine.applyBrightspaceSync(feed("Fall 2026"));
+      const source = (kind: "banner_schedule" | "banner_grades") => ({
+        id: `src_${kind}` as SourceId,
+        kind,
+        title: kind,
+        quote: "synthetic",
+        location: "synthetic",
+        observedAt: timestamp,
+        authority: "official" as const,
+      });
+      const winter = (syncedAt: string) => ({
+        universityId: synthetic.universityId,
+        meetings: [
+          {
+            ...synthetic.meetings[0]!,
+            courseId: id,
+            startDate: "2027-01-11",
+            endDate: "2027-04-23",
+          },
+        ],
+        exams: [],
+        transcript: [],
+        holds: [],
+        sources: [source("banner_schedule"), source("banner_grades")],
+        termLabel: "Winter 2027",
+        syncedAt,
+      });
+
+      // 19 days before the first class: Winter is listed, but Fall is still what the LMS serves.
+      const early = engine.applySisSync(winter("2026-12-23T10:00:00.000Z"));
+      expect(early.heldTerm).toEqual({
+        label: "Winter 2027",
+        firstClassDate: "2027-01-11",
+        switchDate: "2027-01-04",
+      });
+      expect(early.meetingsSynced).toBe(0);
+      expect(engine.listArchivedTerms()).toEqual([]);
+      expect(engine.getSemester().termLabel).toBe("Fall 2026");
+      expect(engine.getSemester().meetings).toEqual([]);
+      expect(engine.getSemester().sources.map((s) => s.id)).toEqual(["src_banner_grades"]);
+      expect(() => engine.applyBrightspaceSync(feed("Fall 2026"))).not.toThrow();
+
+      // The day before the switch it still holds; on the switch day it rolls over as before.
+      expect(engine.applySisSync(winter("2027-01-03T23:00:00.000Z")).heldTerm).toBeDefined();
+      const late = engine.applySisSync(winter("2027-01-04T00:30:00.000Z"));
+      expect(late.heldTerm).toBeUndefined();
+      expect(late.meetingsSynced).toBe(1);
+      expect(engine.listArchivedTerms().map((t) => t.label)).toEqual(["Fall 2026"]);
+      expect(engine.getSemester().termLabel).toBe("Winter 2027");
+      expect(engine.getSemester().meetings).toHaveLength(1);
+    } finally {
+      engine.close();
+    }
+  });
+  it("does not hold a newer SIS term without a class start date or without live courses", () => {
+    const sis = (meeting: object) => ({
+      universityId: synthetic.universityId,
+      meetings: [{ ...synthetic.meetings[0]!, courseId: id, ...meeting }],
+      exams: [],
+      transcript: [],
+      holds: [],
+      sources: [],
+      termLabel: "Winter 2027",
+      syncedAt: "2026-12-23T10:00:00.000Z",
+    });
+    const undated = new SqliteEngine(makeTempDir());
+    try {
+      undated.applyBrightspaceSync(feed("Fall 2026"));
+      expect(undated.applySisSync(sis({})).heldTerm).toBeUndefined();
+      expect(undated.listArchivedTerms().map((t) => t.label)).toEqual(["Fall 2026"]);
+    } finally {
+      undated.close();
+    }
+    const empty = new SqliteEngine(makeTempDir());
+    try {
+      const saved = empty.applySisSync(sis({ startDate: "2027-01-11" }));
+      expect(saved.heldTerm).toBeUndefined();
+      expect(saved.meetingsSynced).toBe(1);
+      expect(empty.getSemester().termLabel).toBe("Winter 2027");
+    } finally {
+      empty.close();
     }
   });
   it("rolls over cleanly with a full-year course alongside single-term courses and keeps demo isolated", () => {

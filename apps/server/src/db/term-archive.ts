@@ -14,6 +14,7 @@ import type {
   UniversityId,
 } from "@hayzen/contracts";
 import { HayzenRpcError } from "@hayzen/contracts/protocol";
+import type { HeldSisTerm } from "../interfaces.js";
 import { identifyNotebookMaterial, parseAcademicTerm } from "@hayzen/core";
 
 const SEASON_ORDER = ["winter", "spring", "summer", "fall"] as const;
@@ -306,6 +307,40 @@ export function archiveBeforeBrightspaceSync(
     "Existing course terms could not be dated. No courses were replaced.",
   );
   return detectedTerm;
+}
+
+/** How long before a term's first class the SIS may move the workspace into it. */
+const UPCOMING_TERM_LEAD_DAYS = 7;
+
+/**
+ * A SIS can list only the next term weeks before it starts (TMU drops the finished term from My
+ * Class Schedule), while the LMS still serves the term that just ended and its grades are still
+ * arriving. Rolling over then archives live courses the LMS keeps updating and every LMS sync is
+ * refused as older data. So a newer SIS term waits until `UPCOMING_TERM_LEAD_DAYS` before its
+ * first class. Without a class start date there is nothing to wait for and rollover proceeds.
+ */
+export function heldUpcomingSisTerm(
+  db: DatabaseSync,
+  payload: {
+    readonly termLabel?: string | undefined;
+    readonly meetings: ReadonlyArray<{ readonly startDate?: string | undefined }>;
+    readonly syncedAt: string;
+  },
+): HeldSisTerm | null {
+  const incoming = singleAcademicTerm(payload.termLabel);
+  const current = liveAcademicTerm(db);
+  if (!incoming || !current || incoming.order <= current.order || !hasCourses(db)) return null;
+  const starts = payload.meetings.flatMap((m) => (m.startDate ? [m.startDate] : [])).sort();
+  const firstClassDate = starts[0];
+  if (!firstClassDate) return null;
+  const first = Date.parse(`${firstClassDate}T00:00:00Z`);
+  if (Number.isNaN(first)) return null;
+  const switchDate = new Date(first - UPCOMING_TERM_LEAD_DAYS * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  // ISO dates compare as strings. `syncedAt` is UTC, so the switch can land a few hours early.
+  if (payload.syncedAt.slice(0, 10) >= switchDate) return null;
+  return { label: incoming.label, firstClassDate, switchDate };
 }
 
 export function archiveBeforeSisSync(
