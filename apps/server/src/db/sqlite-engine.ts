@@ -55,7 +55,7 @@ import type {
   TranscriptCourse,
   UniversityId,
 } from "@hayzen/contracts";
-import { getUniversity, relinkGradePlan, type GradePlanLink } from "@hayzen/core";
+import { getLocalParts, getUniversity, relinkGradePlan, type GradePlanLink } from "@hayzen/core";
 import { createDemoSemester } from "@hayzen/core/demo";
 import { mergeSyncedAssessment } from "@hayzen/core/lms-activity";
 import { isCanvasCategory } from "@hayzen/core/canvas";
@@ -72,6 +72,7 @@ import {
   archiveBeforeBrightspaceSync,
   archiveBeforeSisSync,
   heldUpcomingSisTerm,
+  isExamBeforeTerm,
   archiveFinishedCanvasTerms,
   pruneDroppedCourse,
   archiveList,
@@ -1351,6 +1352,7 @@ export class SqliteEngine {
             payload.universityId,
             payload.syncedAt,
             this.getRevision(),
+            this.localDate(payload.syncedAt),
           )
         : archiveFinishedCanvasTerms(
             this.activeDb,
@@ -1686,6 +1688,10 @@ export class SqliteEngine {
     });
   }
 
+  private localDate(instant: string): string {
+    return getLocalParts(new Date(instant), this.getSettings().timezone).date;
+  }
+
   applySisSync(payload: {
     universityId: UniversityId;
     meetings: ReadonlyArray<ClassMeeting>;
@@ -1706,20 +1712,30 @@ export class SqliteEngine {
   } {
     return this.runRealDbTransaction(() => {
       // A term that has not started yet keeps its timetable and exams out of the live semester.
-      const heldTerm = heldUpcomingSisTerm(this.activeDb, payload);
+      const heldTerm = heldUpcomingSisTerm(
+        this.activeDb,
+        payload,
+        this.localDate(payload.syncedAt),
+      );
       const meetings = heldTerm ? [] : payload.meetings;
-      const exams = heldTerm ? [] : payload.exams;
+      const exams = heldTerm
+        ? payload.exams.filter((e) => isExamBeforeTerm(e, heldTerm))
+        : payload.exams;
       const sources = heldTerm
-        ? payload.sources.filter((s) => s.kind !== "banner_schedule" && s.kind !== "banner_exam")
+        ? payload.sources.filter(
+            (s) => s.kind !== "banner_schedule" && (s.kind !== "banner_exam" || exams.length > 0),
+          )
         : payload.sources;
-      const sisTerm = archiveBeforeSisSync(this.activeDb, {
-        termLabel: payload.termLabel,
-        meetingsCount: meetings.length,
-        examsCount: exams.length,
-        universityId: payload.universityId,
-        syncedAt: payload.syncedAt,
-        revision: this.getRevision(),
-      });
+      const sisTerm = heldTerm
+        ? null
+        : archiveBeforeSisSync(this.activeDb, {
+            termLabel: payload.termLabel,
+            meetingsCount: meetings.length,
+            examsCount: exams.length,
+            universityId: payload.universityId,
+            syncedAt: payload.syncedAt,
+            revision: this.getRevision(),
+          });
       if (meetings.length > 0) {
         this.activeDb.exec("DELETE FROM meetings;");
         const insMtg = this.activeDb.prepare(

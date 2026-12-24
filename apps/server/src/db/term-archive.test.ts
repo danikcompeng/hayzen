@@ -7,7 +7,10 @@ import type {
   AssessmentId,
   CourseId,
   CourseMaterial,
+  ExamEvent,
+  ExamId,
   MaterialId,
+  Source,
   SourceId,
 } from "@hayzen/contracts";
 import { cleanupTempDirs, makeTempDir } from "../test-support.js";
@@ -269,9 +272,9 @@ describe("term archive", () => {
       expect(engine.getSemester().sources.map((s) => s.id)).toEqual(["src_banner_grades"]);
       expect(() => engine.applyBrightspaceSync(feed("Fall 2026"))).not.toThrow();
 
-      // The day before the switch it still holds; on the switch day it rolls over as before.
-      expect(engine.applySisSync(winter("2027-01-03T23:00:00.000Z")).heldTerm).toBeDefined();
-      const late = engine.applySisSync(winter("2027-01-04T00:30:00.000Z"));
+      // The evening before the switch in Toronto (already Jan 4 in UTC) it still holds.
+      expect(engine.applySisSync(winter("2027-01-04T04:59:00.000Z")).heldTerm).toBeDefined();
+      const late = engine.applySisSync(winter("2027-01-04T05:00:00.000Z"));
       expect(late.heldTerm).toBeUndefined();
       expect(late.meetingsSynced).toBe(1);
       expect(engine.listArchivedTerms().map((t) => t.label)).toEqual(["Fall 2026"]);
@@ -279,6 +282,157 @@ describe("term archive", () => {
       expect(engine.getSemester().meetings).toHaveLength(1);
     } finally {
       engine.close();
+    }
+  });
+  const upcoming = (termLabel: string, startDate: string, syncedAt: string) => ({
+    universityId: synthetic.universityId,
+    meetings: [{ ...synthetic.meetings[0]!, courseId: id, startDate }],
+    exams: [] as ExamEvent[],
+    transcript: [],
+    holds: [],
+    sources: [] as Source[],
+    termLabel,
+    syncedAt,
+  });
+  it.each([
+    ["America/Toronto", "2027-08-31T03:59:00.000Z", "2027-08-31T04:00:00.000Z"],
+    ["America/Vancouver", "2027-08-31T06:59:00.000Z", "2027-08-31T07:00:00.000Z"],
+  ])(
+    "releases a held term at local midnight during daylight time in %s",
+    (timezone, before, on) => {
+      const engine = new SqliteEngine(makeTempDir());
+      try {
+        engine.updateSettings({ timezone });
+        engine.applyBrightspaceSync(feed("Winter 2027"));
+        expect(engine.applySisSync(upcoming("Fall 2027", "2027-09-07", before)).heldTerm).toEqual({
+          label: "Fall 2027",
+          firstClassDate: "2027-09-07",
+          switchDate: "2027-08-31",
+        });
+        expect(
+          engine.applySisSync(upcoming("Fall 2027", "2027-09-07", on)).heldTerm,
+        ).toBeUndefined();
+        expect(engine.getSemester().termLabel).toBe("Fall 2027");
+      } finally {
+        engine.close();
+      }
+    },
+  );
+  it("keeps the live term's timetable, courses and grades while a term is held, and still takes its exams, transcript, holds and profile", () => {
+    const engine = new SqliteEngine(makeTempDir());
+    const { termCode: _, ...base } = synthetic.exams[0]!;
+    const exam = (name: string, date: string, termCode?: string): ExamEvent => ({
+      ...base,
+      ...(termCode ? { termCode } : {}),
+      id: `exam_${name}` as ExamId,
+      courseId: id,
+      courseCode: name,
+      date,
+      sourceIds: ["src_exams" as SourceId],
+    });
+    const examSource: Source = {
+      id: "src_exams" as SourceId,
+      kind: "banner_exam",
+      title: "Exams",
+      quote: "synthetic",
+      location: "synthetic",
+      observedAt: timestamp,
+      authority: "official",
+    };
+    try {
+      engine.applyBrightspaceSync(feed("Fall 2026"));
+      engine.applySisSync(upcoming("Fall 2026", "2026-09-09", "2026-12-01T10:00:00.000Z"));
+      engine.updateAssessment({ id: assessmentId, score: 83, notes: "keep my work" });
+      const before = engine.getSemester();
+
+      const winterOnly = engine.applySisSync({
+        ...upcoming("Winter 2027", "2027-01-11", "2026-12-08T10:00:00.000Z"),
+        exams: [exam("LATER 1000", "2027-04-20")],
+        sources: [examSource],
+      });
+      expect(winterOnly).toMatchObject({ meetingsSynced: 0, examsSynced: 0 });
+      expect(engine.getSemester().exams).toEqual([]);
+      expect(engine.getSemester().sources).toEqual([]);
+
+      const saved = engine.applySisSync({
+        ...upcoming("Winter 2027", "2027-01-11", "2026-12-08T11:00:00.000Z"),
+        exams: [
+          exam("TEST 1000", "2026-12-15"),
+          exam("DEFER 1000", "2027-01-20", "20269"),
+          exam("DEFER 2000", "2027-01-21", "202630"),
+          exam("LATER 1000", "2027-04-20", "20271"),
+        ],
+        transcript: [synthetic.transcript![0]!],
+        holds: [{ id: "hold_1", holdType: "Library", reason: "Fine", blocksRegistration: true }],
+        profile: { cumulativeGpa: 9.5 },
+        sources: [examSource],
+      });
+      const after = engine.getSemester();
+      expect(saved).toMatchObject({ heldTerm: { label: "Winter 2027" }, examsSynced: 3 });
+      expect(after.termLabel).toBe("Fall 2026");
+      expect(after.meetings).toEqual(before.meetings);
+      expect(after.courses).toEqual(before.courses);
+      expect(after.assessments).toEqual(before.assessments);
+      expect(after.exams.map((e) => e.courseCode)).toEqual([
+        "TEST 1000",
+        "DEFER 1000",
+        "DEFER 2000",
+      ]);
+      expect(after.sources.map((s) => s.id)).toEqual(["src_exams"]);
+      expect(after.transcript).toHaveLength(1);
+      expect(after.holds).toHaveLength(1);
+      expect(after.profile?.cumulativeGpa).toBe(9.5);
+      expect(engine.listArchivedTerms()).toEqual([]);
+    } finally {
+      engine.close();
+    }
+  });
+  it("lets the course site load the current term when an upcoming SIS term landed in an empty workspace first", () => {
+    const engine = new SqliteEngine(makeTempDir());
+    const early = "2026-12-23T10:00:00.000Z";
+    try {
+      engine.applySisSync(upcoming("Winter 2027", "2027-01-11", early));
+      expect(engine.getSemester().termLabel).toBe("Winter 2027");
+      engine.applyBrightspaceSync({ ...feed("Fall 2026"), syncedAt: early });
+      expect(engine.getSemester().termLabel).toBe("Fall 2026");
+      expect(engine.getSemester().courses).toHaveLength(1);
+      expect(engine.getSemester().meetings).toEqual([]);
+      expect(
+        engine.applySisSync(upcoming("Winter 2027", "2027-01-11", early)).heldTerm,
+      ).toBeDefined();
+      expect(engine.listArchivedTerms()).toEqual([]);
+    } finally {
+      engine.close();
+    }
+  });
+  it("still refuses an older LMS term once the SIS term is due or the older term is archived", () => {
+    const due = new SqliteEngine(makeTempDir());
+    try {
+      due.applySisSync(upcoming("Winter 2027", "2027-01-11", "2027-01-05T10:00:00.000Z"));
+      expect(() =>
+        due.applyBrightspaceSync({ ...feed("Fall 2026"), syncedAt: "2027-01-05T10:00:00.000Z" }),
+      ).toThrow(/older data/i);
+      expect(due.getSemester().meetings).toHaveLength(1);
+    } finally {
+      due.close();
+    }
+    const archived = new SqliteEngine(makeTempDir());
+    try {
+      const early = "2026-12-23T10:00:00.000Z";
+      archived.applyBrightspaceSync({ ...feed("Fall 2026"), syncedAt: early });
+      const { startDate: _, ...undated } = upcoming("Winter 2027", "2027-01-11", early)
+        .meetings[0]!;
+      archived.applySisSync({
+        ...upcoming("Winter 2027", "2027-01-11", early),
+        meetings: [undated],
+      });
+      archived.applySisSync(upcoming("Winter 2027", "2027-01-11", early));
+      expect(() =>
+        archived.applyBrightspaceSync({ ...feed("Fall 2026"), syncedAt: early }),
+      ).toThrow(/older data/i);
+      expect(archived.listArchivedTerms()).toHaveLength(1);
+    } finally {
+      archived.close();
     }
   });
   it("does not hold a newer SIS term without a class start date or without live courses", () => {
